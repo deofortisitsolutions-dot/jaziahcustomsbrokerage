@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101c35">
-    <title>@yield('title', 'Admin Console') · {{ config('app.name', 'Jaziah_customs_brokerage') }}</title>
+    <title>@yield('title', 'Admin Console') · {{ config('app.name', 'Shipment Management System') }}</title>
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261111">
     <script src="{{ asset('js/admin.js') }}?v=20261111" defer></script>
     @stack('styles')
