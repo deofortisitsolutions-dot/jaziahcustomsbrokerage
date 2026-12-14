@@ -1,0 +1,7 @@
+{
+  "name": "jaziah-customs-brokerage",
+  "private": true,
+  "dependencies": {
+    "@vladmandic/face-api": "1.7.15"
+  }
+}

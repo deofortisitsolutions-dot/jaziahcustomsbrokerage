@@ -1,0 +1,387 @@
+JAZIAH CUSTOMS BROKERAGE — NON-HR AUDIT AND OPERATING GUIDE
+Audit date: 4 December 2026 (Asia/Manila)
+
+REMEDIATION NOTICE: F01-F09 were subsequently fixed on 4 December 2026.
+This report preserves the original audit evidence. See
+NON_HR_REMEDIATION_2026-12-04.txt for the verified fixes, operating-guide updates,
+local security/scheduler changes and remaining source-data/production items.
+
+AUDIT CONCLUSION
+
+The normal operating workflow works in the tested scenario, but the system has
+confirmed errors and control gaps. It should not be described as error-free.
+Prioritize financial record locking, report authorization, automatic costing,
+and the releasing-import preview before relying on unattended financial totals.
+
+Scope: Public website/inquiries, login, dashboard, shipments, customs entries and
+requirements, containers, deadlines, rates, releasing batches and budgets,
+disbursements, actual expenses, liquidations and settlements, container deposits,
+billing/payments, documents, imports, reports/exports, master data, users/roles,
+and audit trail. Human Resources, payroll and attendance were excluded.
+
+Application code and live business records were not changed during this audit.
+Diagnostic fixtures ran in SQLite :memory: with temporary private storage.
+The live MySQL database was queried only for readiness and data consistency.
+
+EVIDENCE AND LIMITS
+
+1. Existing non-HR automated suite: 53 tests, 266 assertions, all passed.
+   Command:
+   php vendor/phpunit/phpunit/phpunit --exclude-group hr --filter "^(?!.*(?:HrModuleTest|FacialAttendanceTest)).*$"
+2. Syntax: 112 PHP files under app/config/routes/database parsed successfully.
+   HR-specific PHP filenames were excluded from this syntax scan.
+3. Additional HTTP smoke checks: 292 requests matched configured access rules
+   and expected successful responses. Covered Admin, Operations,
+   Customs/Releasing, Finance/Billing and Viewer; list/create/detail/edit pages,
+   master-data forms, and all five report types in CSV and XLSX.
+   This matrix validates existing rules; the report authorization finding below
+   demonstrates that the rules themselves need improvement.
+4. An additional end-to-end workflow test passed with 55 assertions, using real
+   application routes and separate operational roles. It created master data,
+   a rate, shipment, container, customs entry, document, requirement, batch,
+   budget and disbursement; recorded delivery, expense, deposit refund,
+   liquidation, cash return, client invoice/payment; and closed the entry and
+   shipment.
+5. Additional targeted probes reproduced the issues below, including an HTTP
+   500 import preview. Passing existing tests does not clear these findings.
+6. All 12 currently defined migrations are applied in the local MySQL database.
+7. Verification did not include browser visual/mobile interaction testing,
+   production MySQL concurrency/load tests, live SMTP delivery, bank transfers,
+   external BOC/E-Trade activity, or a backup/restore drill. No production
+   deployment or dependency vulnerability assessment was performed.
+
+Diagnostic artifacts:
+  storage/framework/audit/NonHrAuditTest.php
+  storage/framework/audit/results.json
+  storage/framework/audit/flow-result.json
+The diagnostic test is outside the normal test directories. Its recorded
+observations reproduce current bugs; a passed diagnostic run is not a fix.
+
+CONFIRMED APPLICATION FINDINGS
+
+F01 — HIGH: Closed liquidation expenses can still change or be deleted.
+  Reproduction: Close a liquidation with PHP 1,000 in actual expenses. Update
+  the expense through the normal expense route to PHP 9,000. The request
+  succeeds (HTTP 302), while the liquidation remains CLOSED with its PHP 1,000
+  snapshot. Deleting that expense also succeeds.
+  Impact: Closed reconciliation and current expense reports can disagree.
+  Source: app/Http/Controllers/ExpenseController.php:47 and :54;
+          app/Http/Requests/StoreExpenseRequest.php:17.
+  Recommendation: Guard create/update/delete and both old/new budget links
+  against finalized liquidation states. Require an explicit controlled reopen
+  and reapproval process; perform checks and writes in a transaction.
+
+F02 — HIGH: Financial reports bypass module-level read restrictions.
+  Reproduction: Operations receives HTTP 403 for /expenses, but HTTP 200 for
+  /reports?report=expenses and its CSV export; the report contains the expense.
+  Impact: A role can read/export data hidden by the module permission matrix.
+  Source: routes/web.php:140; app/Http/Controllers/ReportController.php:27;
+          config/permissions.php:5.
+  Recommendation: Authorize each selected report type against the underlying
+  module's view permission, in addition to the report/export permission.
+
+F03 — HIGH: Automatic budgets undercount mixed container sizes.
+  Reproduction: Link one 20-foot and one 40-foot container to an entry. Give
+  the same charge a PHP 100 rate for size 20 and PHP 200 for size 40. Automatic
+  generation produces one PHP 100 line, rather than PHP 300 across both sizes.
+  Impact: The requested/approved releasing funds can be understated.
+  Source: app/Services/RateCalculatorService.php:27, :99 and :118.
+  Recommendation: Select and apply rates separately for each applicable size
+  group, then aggregate all resulting lines. Review mixed-size draft budgets
+  manually until corrected.
+
+F04 — HIGH: Releasing-import analysis preview crashes.
+  Reproduction: View an import whose analysis sample includes _budget_lines
+  as an array, as generated by the Releasing Budget & Monitoring profile.
+  Result: HTTP 500, htmlspecialchars() expects a string but receives an array.
+  The profile also generates nested _actual_expenses; correction metadata can
+  contain arrays in other profiles.
+  Impact: Users cannot reliably review the affected analysis and reach its
+  normal commit interface.
+  Source: resources/views/imports/show.blade.php:20;
+          app/Services/LegacyWorkbookImportService.php:57.
+  Recommendation: Format nested values or present their contents as separate
+  rows/columns before rendering. Add preview tests using every import profile.
+
+F05 — HIGH: A fully prefunded budget cannot complete liquidation normally.
+  Reproduction: Approve a PHP 1,000 budget with PHP 1,000 cash on hand and zero
+  lacking amount. Every positive disbursement is rejected as exceeding PHP 0,
+  but liquidation review requires at least one fund disbursement.
+  Impact: The budget can become stuck and prevent customs-entry closure.
+  Source: app/Http/Controllers/ReleasingBudgetController.php:198;
+          app/Services/LiquidationService.php:199;
+          app/Http/Controllers/LiquidationController.php:17.
+  Recommendation: Define and implement reconciliation for existing cash and
+  already-paid amounts, including a legitimate zero-new-disbursement path.
+  Do not create artificial transfers to work around this control gap.
+
+F06 — MEDIUM: Cargo quantity and rate units can be incompatible.
+  Reproduction: A 10-PACKAGE entry accepts an LCL PER CBM rate of PHP 100 and
+  generates PHP 1,000 without a CBM quantity or conversion.
+  Impact: Numerically valid totals can use the wrong measurement basis.
+  Source: app/Services/RateCalculatorService.php:82 and :130.
+  Recommendation: Match CBM/RT/PACKAGE quantities to their rate unit and reject
+  missing/incompatible quantities unless an explicit conversion is available.
+
+F07 — MEDIUM: Shipment-level unpaid invoices do not block entry closure.
+  Reproduction: Create a PENDING PHP 5,000 invoice linked to the shipment,
+  leaving customs_entry_id blank. A DELIVERED entry for that shipment still
+  advances to CLOSED. Entry-specific unpaid invoices are checked correctly.
+  Impact: Closing every customs entry does not guarantee all shipment bills
+  have been settled.
+  Source: app/Services/CustomsWorkflowService.php:94.
+  Recommendation: Define the closure policy for shipment-level invoices and
+  enforce it at entry/shipment closure. Until then, check both invoice scopes.
+
+F08 — MEDIUM: Reuploading a releasing workbook can duplicate its budget.
+  Reproduction: Commit a workbook, approve its imported budget, then upload
+  and commit the identical workbook as a new import. The entry ends up with
+  two budgets; the original approved budget remains in place.
+  The same import record correctly rejects another commit (HTTP 422).
+  Impact: A repeat upload can duplicate the financial obligation even though
+  shipment/entry reconciliation avoids duplicating those parent records.
+  Source: app/Services/LegacyWorkbookImportService.php:364 and :386.
+  Recommendation: Detect repeated source files/rows and present reconciliation
+  choices before creating another batch/budget. Distinguish intentional new
+  funding from a repeated upload.
+
+F09 — LOW: Releasing batch status accepts arbitrary text.
+  Reproduction: Updating a batch with TYPO-NOT-A-STATUS succeeds and stores it.
+  Impact: The budget form only lists OPEN batches, so a typo can hide a batch
+  from selection and make reporting/status interpretation inconsistent.
+  Source: app/Http/Controllers/ReleasingBatchController.php:85.
+  Recommendation: Validate against a defined batch status list and transitions.
+
+LIVE DATA AND ENVIRONMENT FINDINGS
+
+D01 — Two existing customs entries have inconsistent dates (local dates):
+  C-21079: Release 2026-07-09; pull-out 2026-07-02.
+  C-22579: Storage deadline 2026-07-04; extension 2026-06-09.
+  Confirm the correct dates against source documents before correcting them.
+  The audit did not infer replacement dates or edit these records.
+
+D02 — 371 actual-expense records have no budget_request_id.
+  This is permitted by the application and is not automatically invalid.
+  Those expenses appear in expense reports but are excluded from individual
+  budget liquidations, which total only expenses linked to that budget.
+  Finance should determine which are standalone costs and which need allocation
+  before treating a liquidation as the full cost of a customs entry.
+
+D03 — The scheduler heartbeat is stale.
+  Recorded heartbeat: 24 November 2026, 12:15:40 PM Asia/Manila.
+  This fails the application's five-minute readiness threshold. Deadline
+  scanning works in automated tests, but current scheduled execution has not
+  been demonstrated. The configured deadline scanner runs hourly; the heartbeat
+  runs every minute. Confirm the Windows Scheduled Task or scheduler worker.
+
+D04 — The current environment fails production readiness.
+  Failed checks: local environment, debug enabled, HTTP URL, uncached config,
+  database root account, missing database password, insecure session cookie,
+  stale scheduler heartbeat, and inconsistent operational dates.
+  Local development settings are not proof of a functional defect, but they
+  should be resolved before a public production deployment. Also rotate the
+  previously shared administrator password. The readiness command's password
+  check only compares against one hardcoded legacy password, so its PASS is
+  not a general assessment of password strength.
+  Private storage protections, PHP GD/upload/memory limits, and schema checks
+  otherwise passed the local readiness command. The HR schema result was not
+  part of this audit's assessment.
+
+MODULE COVERAGE SUMMARY
+
+Public website and inquiries — existing page/form/inbox tests passed; live
+  outgoing email was not tested.
+Login and roles — active/inactive login and route restrictions passed; F02
+  remains a permission gap in report selection.
+Dashboard — tested views, charts and drill-down passed; deadline reliability
+  depends on D03 and data accuracy depends on D01/D02 and financial findings.
+Shipments / B-L — create/edit/status/dependency checks passed in covered cases.
+Customs and requirements — sequential stages, blocked payment for open
+  requirements, evidence ownership and split links passed; see F07 and D01.
+Containers — creation, duplicate handling, shared links and linked-record
+  deletion checks passed in covered cases.
+Rate Master / budgets — effective rates, snapshots, LCL happy path, missing-rate
+  handling, manual lines and approval tests passed; see F03, F05 and F06.
+Releasing batches — index/detail/membership workflow passed; see F09.
+Disbursements — approval and over-release controls passed; see F05.
+Actual expenses / liquidation — ordinary review/settlement/closure passed;
+  see F01, F05 and D02.
+Container deposits — ordinary status/refund path and filters passed. The
+  visible list advances FOR REFUND to FOLLOW-UP before REFUNDED, even though
+  the backend also allows a direct FOR REFUND-to-REFUNDED transition.
+Billing / payments — ordinary invoice creation, partial/full payment,
+  overpayment restrictions and paid deletion protections passed; see F07.
+  Manually created invoices currently take a total amount. The UI displays
+  billing lines, but no manual line-item editing route was found; legacy
+  imports can create a billing line. This is a feature limitation.
+Documents — private upload/download/delete and parent-link validation passed.
+Imports — existing mapping/import tests passed; see F04 and F08. Source-file
+  formats beyond the supplied profiles were not verified.
+Reports — five report families and CSV/XLSX generation passed; see F02.
+Master data — list/create pages and existing administration tests passed.
+Users and audit trail — user administration pages and audit sanitization
+  tests passed. Audit writing catches/logs failures rather than blocking a
+  business write, so log/database monitoring remains necessary.
+
+HOW TO USE THE SYSTEM FROM THE BEGINNING — EXCLUDING HR
+
+Roles used in this guide:
+  Admin: users, master data, rates and full oversight.
+  Operations: shipments, containers, documents and customs work.
+  Customs/Releasing: customs workflow, batches and budget preparation.
+  Finance/Billing: approval, disbursement, expenses, deposits, liquidation,
+    billing and collections.
+  Viewer: permitted read-only pages. Export rights differ by role.
+
+1. INITIAL SETUP — ADMIN
+  Open /login and sign in. Go to Administration > Users & Roles and create
+  separate staff accounts with the appropriate roles and Active status.
+  Use separate budget-preparation and approval accounts.
+  In Administration > Master Data, maintain consignees, consignors/shippers,
+  shipping lines, destination ports, trucking providers, customs personnel,
+  banks, payment methods, charge types, selectivities and operational statuses.
+  Set charge categories deliberately: RELEASING or OPERATIONS for charges
+  selected during budget generation. Verify tariff amounts before use.
+  Arrange backups and working scheduler execution before daily reliance.
+
+2. MAINTAIN TARIFFS — ADMIN
+  Open Rate Master > create a rate. Select charge, applicable port, container
+  size/cargo type/selectivity, unit, amount, VAT treatment and effective dates.
+  The rate lookup uses Date Filed, then shipment ETA, then today's date.
+  Maintain the rate effective for the relevant entry date.
+  An absent applicable rate blocks automatic budget generation. An existing
+  generated budget retains its rate snapshot when Rate Master later changes.
+
+3. CREATE THE SHIPMENT — OPERATIONS
+  Open Shipments / B-L > New Shipment. Create the B/L-level record once.
+  Enter B/L, consignee, shipper, shipping line, destination port, commodity,
+  vessel/voyage, ETA/arrival and delivery location as available.
+  Use ON PROCESS for a new job, then save. Record the shipment reference.
+
+4. REGISTER PHYSICAL CONTAINERS — OPERATIONS
+  Open Containers and register each physical number with its correct size,
+  type and status. Reuse an existing physical container record when appropriate.
+  Check size carefully because it drives automatic costing.
+
+5. CREATE CUSTOMS ENTRY OR SPLIT ENTRIES — OPERATIONS / CUSTOMS
+  Open the shipment and add a customs entry, or use Customs Entries > New.
+  Select the correct shipment; enter the unique entry number, filing date,
+  port, selectivity, examiner/appraiser and container links.
+  For split jobs, create distinct entry records, give each its split label and
+  link shared physical containers to both entries as appropriate.
+  For LCL/loose cargo, enter cargo quantity and the correct CBM/RT/PACKAGE unit.
+  Enter storage, extended-storage, Delivery Order and detention dates/terms.
+  Save. New entries start at FILED / ON PROCESS.
+
+6. UPLOAD DOCUMENTS AND TRACK REQUIREMENTS — OPERATIONS / CUSTOMS
+  Open CI / PL / Documents. Select the shipment and, for entry-specific evidence,
+  the customs entry. Choose document type, attach the file and save.
+  Supported uploads include PDF, Excel/CSV, Word and JPG/PNG, up to 15 MB.
+  Return to the customs entry. Add IAS, PDEA or other required items with an
+  owner, due date and evidence. Complete each item after verification, or
+  formally waive it with a recorded reason.
+  Open requirements block PAID and subsequent workflow transitions.
+
+7. GROUP JOBS INTO A RELEASING BATCH — CUSTOMS/RELEASING, OPTIONAL
+  Open Releasing Batches > create. Enter a meaningful batch code, date range,
+  OPEN status and notes. Open the batch and select its customs entries.
+  When preparing budgets, choose that batch to group the financial work.
+  Keep the status spelling exact until F09 is fixed.
+
+8. GENERATE AND REVIEW THE BUDGET — CUSTOMS/RELEASING
+  Open the customs entry and select Generate Budget, or use Releasing Budgets.
+  Select entry, optional batch, applicable charge types, genuine cash on hand,
+  already-paid amounts and notes. Generate the draft.
+  Review every quantity, unit, rate snapshot and total before submission.
+  Drafts allow adding manual/variable lines and removing incorrect lines.
+  For mixed sizes, review each size separately; remove an incorrect automatic
+  line before replacing it with explicit manual lines to avoid double counting.
+  Match cargo quantity units to the rate unit. Independently review storage
+  days and extensions against the approved tariff.
+  F05 blocks a fully covered zero-new-disbursement case; resolve that issue
+  rather than entering fictitious cash values or transfers.
+  Click Submit for Approval. Budget lines lock after submission.
+
+9. APPROVE AND RECORD ACTUAL FUND RELEASE — FINANCE
+  Open the submitted budget, verify supporting costs and click Approve Budget.
+  The normal states are DRAFT > FOR APPROVAL > APPROVED > FUNDS RELEASED.
+  After the actual transfer/cash release, record amount, date, method, bank,
+  reference and notes. Multiple releases are permitted within the remaining
+  approved lacking amount. The application rejects excess release amounts.
+
+10. RECORD CUSTOMS PROCESSING AND PHYSICAL DELIVERY — CUSTOMS/RELEASING
+  Open the entry's Processing Workflow. After completing the corresponding
+  external work, choose the allowed Next Stage and click Update Stage.
+  Normal stages:
+    FILED > REGISTERED > [X-RAY if applicable] > SELECTED > ASSESSED
+    > [REQUIREMENTS if applicable] > PAID > CARGO CONTROL > RELEASED
+    > PULLED OUT > DELIVERED > CLOSED.
+  Complete/waive the checklist before PAID. Update selectivity, portal notes,
+  examiner/appraiser, folder location and actual dates as they become known.
+  Release, pull-out and delivery transitions fill missing dates automatically;
+  check them against actual event dates, especially for historical entries.
+  Monitor dashboard alerts and maintain extensions before deadlines expire.
+  These records track work and payments performed outside the application.
+
+11. RECORD EXPENSES AND FOLLOW UP DEPOSITS — FINANCE
+  Open the budget and click + Actual Expense to preselect both the entry and
+  budget. Enter charge, actual amount, date, payee, receipt number, method,
+  bank and notes. Upload supporting receipts through Documents as appropriate.
+  Confirm the budget link: a standalone entry expense is not included in that
+  budget's liquidation. Reconcile imported standalone expenses before closing.
+  In Container Deposits, select entry/container and shipping line, amount and
+  reference. Advance the visible status actions:
+    REQUIRED > PAID > FOR REFUND > FOLLOW-UP > REFUNDED.
+  Use NOT REQUIRED only when a deposit is genuinely not required. Verify refund
+  amount and actual dates in the edit form. This application requires every
+  linked deposit to be REFUNDED or NOT REQUIRED before liquidation approval.
+
+12. REVIEW, SETTLE AND CLOSE LIQUIDATION — FINANCE
+  Open Liquidations or the budget's Liquidation link. Confirm linked actual
+  expenses and recorded disbursements against receipts and transfer records.
+  Save FOR REVIEW. After deposits are finalized, save LIQUIDATED.
+  Record any genuine Additional Releasing with an explanatory note; verify its
+  transfer evidence separately. Reimbursement/cash return are server-calculated.
+  Use Mark Paid for a reimbursement or Mark Received for a cash return only
+  after the real settlement has occurred. Then save CLOSED.
+  Because F01 is currently open, do not edit/delete/reassign finalized expenses.
+  Reconciliation corrections require a controlled accounting review.
+
+13. BILL THE CLIENT AND RECORD COLLECTION — FINANCE
+  Open Billing / Payments > create billing. Choose shipment and preferably the
+  specific customs entry, then enter invoice number, billing date, due date,
+  total amount and notes. The new bill starts PENDING.
+  Open it and record each actual client payment with date, method, bank and
+  reference. Partial receipts produce PARTIAL; full settlement produces PAID.
+  Billing may run earlier under the company's commercial policy, but outstanding
+  client invoices should be reconciled before final job closure.
+  Check shipment-level invoices explicitly because of F07.
+
+14. CLOSE THE JOB AND REVIEW REPORTS — CUSTOMS / OPERATIONS / FINANCE
+  Verify delivery, completed requirements, closed/rejected releasing budgets,
+  settled reimbursements/cash returns, finalized deposits and paid/cancelled
+  invoices. Advance the customs entry from DELIVERED to CLOSED.
+  Once every linked entry is closed, Operations can edit the shipment and set
+  its status to CLOSED. Entry stage changes do not automatically close its
+  parent shipment, so verify both statuses.
+  Open Reports, choose Shipment/Customs, Budgets, Expenses, Deposits or Billings,
+  apply dates/client/line/port/selectivity/status/batch filters as applicable,
+  and export CSV/XLSX where permitted. Review Audit Trail for recorded changes.
+  Admin can manage website enquiries under Website Inquiries, moving them from
+  NEW to IN PROGRESS to RESOLVED. This inbox is independent of shipment creation.
+
+OPTIONAL LEGACY DATA ONBOARDING
+  Use Legacy Excel Import instead of manually recreating the same historical
+  records. Select the matching supported profile, upload the workbook, review
+  every warning/error, correct the source and analyze again, then commit the
+  validated data. Review the commit result and reconcile resulting financial
+  records. F04 currently affects previewing nested analysis, particularly the
+  releasing profile; F08 means repeated uploads need careful budget review.
+  Do not assume a successful analysis validates source-document accuracy or
+  makes imported expenses automatically belong to a releasing budget.
+
+VERIFIED NORMAL EXAMPLE
+  Budget PHP 1,000; actual fund release PHP 1,000; linked expense PHP 800;
+  cash returned PHP 200; separate deposit refunded; client invoice PHP 1,200
+  paid in full. Budget, customs entry and shipment each reached CLOSED in the
+  end-to-end route test. This validates that scenario, not all business cases.

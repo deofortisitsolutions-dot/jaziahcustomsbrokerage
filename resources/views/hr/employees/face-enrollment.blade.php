@@ -1,0 +1,18 @@
+@extends('layouts.app')
+@section('title','Face Enrollment')
+@section('content')
+<div class="page-head"><div><h1>Face Enrollment</h1><p>{{ $employee->full_name }} &middot; {{ $employee->employee_no }}</p></div><a class="btn btn-secondary" href="{{ route('hr.employees.show',$employee) }}">Cancel</a></div>
+<div class="grid grid-2" id="face-enrollment" data-store-url="{{ route('hr.employees.face.store',$employee) }}" data-model-url="{{ asset('vendor/face-api/models') }}">
+    <div class="card"><h3 class="section-title">Camera</h3><div style="position:relative;aspect-ratio:4/3;background:#101820;overflow:hidden;border-radius:8px"><video id="face-video" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;transform:scaleX(-1)"></video><div id="face-camera-state" style="position:absolute;left:12px;bottom:12px;background:rgba(0,0,0,.72);color:#fff;padding:7px 10px;border-radius:6px">Camera is off</div></div><div class="actions" style="margin-top:14px"><button class="btn btn-primary" type="button" id="start-enrollment-camera">Start Camera</button><button class="btn btn-secondary" type="button" id="capture-face-sample" disabled>Capture Sample</button></div><div class="small muted" style="margin-top:12px">Capture three clear samples. No photograph is stored; the encrypted numeric face template is retained for verification.</div></div>
+    <div class="card"><h3 class="section-title">Assigned Attendance Location</h3><div class="form-grid">
+        <div class="field full"><label>Location Name *</label><input id="enrollment-location-name" value="{{ $employee->assigned_location_name }}" required></div>
+        <div class="field"><label>Latitude *</label><input id="enrollment-latitude" type="number" step="0.0000001" value="{{ $employee->assigned_latitude }}"></div>
+        <div class="field"><label>Longitude *</label><input id="enrollment-longitude" type="number" step="0.0000001" value="{{ $employee->assigned_longitude }}"></div>
+        <div class="field"><label>Radius (meters) *</label><input id="enrollment-radius" type="number" min="25" max="5000" value="{{ $employee->attendance_radius_meters??150 }}"></div>
+        <div class="field"><label>Shift Start</label><input id="enrollment-shift-start" type="time" value="{{ $employee->shift_start?substr($employee->shift_start,0,5):'' }}"></div>
+        <div class="field"><label>Shift End</label><input id="enrollment-shift-end" type="time" value="{{ $employee->shift_end?substr($employee->shift_end,0,5):'' }}"></div>
+        <div class="field full"><button class="btn btn-secondary" type="button" id="capture-enrollment-location">Use Current Location</button><div class="small muted" id="enrollment-location-state" style="margin-top:7px"></div></div>
+    </div><div class="hr"></div><div id="enrollment-samples" class="small muted">0 of 3 face samples captured</div><div id="enrollment-error" class="alert alert-danger" style="display:none;margin-top:12px"></div><button class="btn btn-primary" style="margin-top:14px" type="button" id="save-face-enrollment" disabled>Save Enrollment</button>@if($employee->face_enrolled_at)<form method="post" action="{{ route('hr.employees.face.destroy',$employee) }}" style="margin-top:10px">@csrf @method('DELETE')<button class="btn btn-danger" data-confirm="Remove this employee's face enrollment?">Remove Enrollment</button></form>@endif</div>
+</div>
+@endsection
+@push('scripts')<script src="{{ asset('vendor/face-api/face-api.js') }}"></script><script src="{{ asset('js/face-enrollment.js') }}?v={{ filemtime(public_path('js/face-enrollment.js')) }}"></script>@endpush

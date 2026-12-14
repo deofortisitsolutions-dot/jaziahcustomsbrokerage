@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Jaziah Customs Brokerage - User Role Manuals</title>
+  <style>
+    @page { size: A4; margin: 18mm; }
+    body { font-family: Arial, sans-serif; color: #172033; line-height: 1.45; }
+    h1 { color: #26364d; font-size: 26pt; }
+    h2 { color: #26364d; margin-top: 28px; }
+    h3 { color: #26364d; }
+    code { background: #eef1f5; padding: 2px 5px; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccd3df; padding: 8px; text-align: left; }
+    th { background: #f2f5f9; }
+    section { break-before: page; }
+    .cover { min-height: 220mm; text-align: center; padding-top: 65mm; break-after: page; }
+  </style>
+</head>
+<body>
+  <div class="cover">
+    <h1>Jaziah Customs Brokerage</h1>
+    <h2>User Role Manuals</h2>
+    <p>Shipment Management System</p>
+  </div>
+
+  <section>
+    <h1>Login Information</h1>
+    <p>Open <code>http://shipment-system.test/login</code>, enter the assigned email and password, and select <strong>Sign in</strong>.</p>
+    <table>
+      <thead><tr><th>Role</th><th>Email</th><th>Password</th></tr></thead>
+      <tbody>
+        <tr><td>Admin</td><td>admin@jaziah.local</td><td>Jaziah12345!!</td></tr>
+        <tr><td>Operations</td><td>operations@jaziah.local</td><td>Jaziah12345!!</td></tr>
+        <tr><td>Customs/Releasing</td><td>customs@jaziah.local</td><td>Jaziah12345!!</td></tr>
+        <tr><td>Finance/Billing</td><td>finance@jaziah.local</td><td>Jaziah12345!!</td></tr>
+        <tr><td>Viewer</td><td>viewer@jaziah.local</td><td>Jaziah12345!!</td></tr>
+        <tr><td>IT</td><td>hr@jaziah.local</td><td>Jaziah12345!!</td></tr>
+      </tbody>
+    </table>
+    <p>Use <strong>Logout</strong> after using a shared computer.</p>
+  </section>
+
+  <section>
+    <h1>Administrator Manual</h1>
+    <p><strong>Account:</strong> admin@jaziah.local</p>
+    <h2>Responsibilities</h2>
+    <p>Administrators have full access to the system.</p>
+    <h2>Common Tasks</h2>
+    <ol>
+      <li>Open the Dashboard.</li><li>Create and maintain shipments and customs entries.</li>
+      <li>Review containers and releasing deadlines.</li><li>Create and approve budgets and financial records.</li>
+      <li>Maintain Master Data.</li><li>Manage users and role assignments.</li>
+      <li>Review the Audit Log and contact inquiries.</li><li>Export reports.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h1>Operations Manual</h1>
+    <p><strong>Account:</strong> operations@jaziah.local</p>
+    <h2>Daily Workflow</h2>
+    <ol>
+      <li>Open Dashboard.</li><li>Create a shipment and enter B/L details.</li>
+      <li>Add or review customs entries.</li><li>Maintain and link containers.</li>
+      <li>Update customs stages and requirements.</li><li>Review storage, DO and detention deadlines.</li>
+      <li>Upload approved documents.</li><li>Use Legacy Import for approved imports.</li><li>Review reports and exports.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h1>Customs/Releasing Manual</h1>
+    <p><strong>Account:</strong> customs@jaziah.local</p>
+    <h2>Daily Workflow</h2>
+    <ol>
+      <li>Open Customs Entries.</li><li>Update stages and requirements.</li>
+      <li>Assign examiner/appraiser information when applicable.</li><li>Review deadlines and portal milestones.</li>
+      <li>Create or update releasing batches.</li><li>Add relevant customs entries.</li>
+      <li>Create and maintain releasing budgets.</li><li>Add approved lines and submit budgets.</li><li>Review reports and exports.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h1>Finance/Billing Manual</h1>
+    <p><strong>Account:</strong> finance@jaziah.local</p>
+    <h2>Daily Workflow</h2>
+    <ol>
+      <li>Review submitted releasing budgets.</li><li>Approve or return budgets for correction.</li>
+      <li>Record disbursements and references.</li><li>Record actual expenses and receipts.</li>
+      <li>Complete liquidations and settlements.</li><li>Track container deposits and refunds.</li>
+      <li>Create billings and record payments.</li><li>Use reports for budget, expense and collection review.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h1>Viewer Manual</h1>
+    <p><strong>Account:</strong> viewer@jaziah.local</p>
+    <h2>Available Tasks</h2>
+    <ul>
+      <li>Review the Dashboard.</li><li>View shipments and customs entries.</li>
+      <li>View containers and releasing budgets.</li><li>View storage and container deposits.</li>
+      <li>View billing records and run permitted reports.</li>
+    </ul>
+    <p>Viewer users cannot create, edit or delete records.</p>
+  </section>
+
+  <section>
+    <h1>IT Manual</h1>
+    <p><strong>Account:</strong> hr@jaziah.local</p>
+    <h2>Responsibilities</h2>
+    <ol>
+      <li>Open the Dashboard.</li><li>Open permitted HR modules.</li>
+      <li>Keep PHP, Laravel dependencies and database backups current.</li>
+      <li>Do not change access rights without authorization.</li>
+      <li>Coordinate account changes with the administrator.</li>
+      <li>Preserve backups before deployments or bulk changes.</li>
+    </ol>
+  </section>
+</body>
+</html>

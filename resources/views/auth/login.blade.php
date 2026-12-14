@@ -1,2 +1,36 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · {{ config('app.name', 'Shipment Management System') }}</title><style>:root{--navy:#101b33;--blue:#2f6fed;--ink:#172033;--muted:#8290a8;--line:#e4e9f1;--bg:#f6f8fb}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);display:grid;place-items:center;padding:24px}.login-shell{width:min(920px,100%);min-height:560px;background:#fff;border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 20px 60px #17203316;display:grid;grid-template-columns:1fr 1fr}.welcome{background:linear-gradient(145deg,#101b33,#1d3764);color:#fff;padding:56px 48px;display:flex;flex-direction:column;justify-content:space-between}.mark{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--blue);font-size:21px;font-weight:800}.welcome h1{font-size:38px;line-height:1.05;letter-spacing:-1px;margin:24px 0 14px}.welcome p{color:#c5d1e4;line-height:1.7;max-width:330px}.welcome .caption{color:#91a3c1;font-size:12px}.form-side{padding:56px 48px;display:flex;flex-direction:column;justify-content:center}.form-side h2{font-size:27px;margin:0 0 8px}.subtext{color:var(--muted);margin:0 0 28px}label{display:block;font-size:13px;font-weight:650;margin:16px 0 7px}input{width:100%;padding:12px 13px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;outline:none}input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #2f6fed1c}.remember{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin:15px 0 22px}.remember input{width:auto}.submit{width:100%;padding:12px;border:0;border-radius:9px;background:var(--blue);color:#fff;font:650 15px inherit;cursor:pointer}.submit:hover{background:#245bc6}.error{background:#fff0ef;border:1px solid #f2c5c1;color:#a42318;padding:11px 13px;border-radius:9px;font-size:13px;margin-bottom:18px}@media(max-width:700px){body{padding:12px}.login-shell{display:block;min-height:0}.welcome{padding:28px 26px}.welcome h1{font-size:30px;margin:15px 0 8px}.welcome .caption{margin-top:24px}.form-side{padding:30px 26px 34px}}
-</style></head><body><main class="login-shell"><section class="welcome"><div><span class="mark">S</span><h1>Run every shift with confidence.</h1><p>Monitor your businesses, sales, expenses, supplies, and performance from one clear workspace.</p></div><div class="caption">{{ config('app.name', 'Shipment Management System') }} · Business monitoring system</div></section><section class="form-side"><h2>Welcome back</h2><p class="subtext">Sign in to continue to your admin console.</p>@if($errors->any())<div class="error">{{ $errors->first() }}</div>@endif<form method="post" action="{{ route('login') }}">@csrf<label for="email">Email address</label><input id="email" type="email" name="email" value="{{ old('email') }}" autocomplete="email" required autofocus><label for="password">Password</label><input id="password" type="password" name="password" autocomplete="current-password" required><label class="remember"><input type="checkbox" name="remember" value="1"> Keep me signed in</label><button class="submit" type="submit">Sign in</button></form></section></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Login &middot; Jaziah Customs Brokerage</title>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/jaziah-theme.css') }}">
+</head>
+<body class="login-page">
+<main class="login-box">
+    <div class="login-brand-art" role="img" aria-label="Jaziah Customs Brokerage"></div>
+    <div class="login-content">
+        <a class="small muted" href="{{ route('site.home') }}">&larr; Back to website</a>
+        <h1>Shipment Management</h1>
+        <div class="sub">Operations, customs releasing, finance and monitoring</div>
+        @include('partials.flash')
+        <form method="post" action="{{ route('login.attempt') }}">
+            @csrf
+            <div class="field">
+                <label>Email</label>
+                <input name="email" type="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+            </div>
+            <div class="field" style="margin-top:14px">
+                <label>Password</label>
+                <input name="password" type="password" required autocomplete="current-password">
+            </div>
+            <label style="display:flex;gap:8px;margin:15px 0">
+                <input type="checkbox" name="remember" value="1"> Remember me
+            </label>
+            <button class="btn btn-primary" style="width:100%">Sign in</button>
+        </form>
+    </div>
+</main>
+</body>
+</html>

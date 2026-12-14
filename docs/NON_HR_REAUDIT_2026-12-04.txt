@@ -1,0 +1,206 @@
+JAZIAH CUSTOMS BROKERAGE — FOLLOW-UP NON-HR AUDIT
+4 December 2026, Asia/Manila
+
+CONCLUSION
+
+Further improvements are needed. The previous fixes pass their regression
+tests, but additional scenarios reveal five confirmed defect groups and three
+workflow/policy improvements. Address the high-priority financial and account
+protection findings before treating job closure as a reliable accounting cutoff.
+
+SCOPE AND EVIDENCE
+
+Human Resources, attendance and payroll remain excluded.
+
+- Reran the non-HR suite: 67 tests, 449 assertions, all passed.
+- Added isolated diagnostic probes: 7 tests with 31 assertions reproduced the
+  observations below. These diagnostics assert current undesired behavior;
+  their passing result confirms reproduction and does not mean a fix exists.
+- Reran production-readiness and migration status checks. All 13 migrations
+  are applied. Scheduler heartbeat, database credentials, administrator password,
+  debug setting and configuration caching currently pass.
+- Performed read-only checks against the live local MySQL database:
+    0 invoices with received payments exceeding their invoice total.
+    0 closed customs entries with open releasing budgets.
+    2 active administrator accounts.
+    371 expenses without budget links.
+    2 previously identified operational date contradictions.
+  The first two tested financial problems were not found in these live checks.
+  This does not prove that all possible historic inconsistencies are absent.
+- Application code, credentials, scheduled tasks and live business records were
+  not changed by this audit. New files are the audit report and diagnostics.
+- No browser visual/mobile test, production MySQL race/load test, external
+  customs/banking activity, mail-delivery test, backup restore or dependency
+  vulnerability assessment was performed.
+
+Diagnostic files:
+  storage/framework/audit/ReauditNonHrTest.php
+  storage/framework/audit/reaudit-results.jsonl
+
+CONFIRMED DEFECTS — PRIORITY ORDER
+
+R01 — HIGH: Closed jobs still accept new obligations and operational changes.
+
+  Reproduction: Close a customs entry through the real workflow and close its
+  parent shipment. Submit normal authorized requests creating a new releasing
+  budget, invoice, standalone actual expense and required container deposit.
+  All succeed. Edit the closed entry's cargo quantity to 99 CBM; that also
+  succeeds. The customs entry and shipment remain CLOSED, despite the new
+  DRAFT budget, PENDING invoice and REQUIRED deposit.
+
+  Impact: The closure checks protect the instant of closing, but do not seal
+  the completed job against later changes. The earlier expense-lock fix still
+  protects expenses linked to finalized budgets; a new standalone expense has
+  no finalized budget link to check.
+
+  Sources:
+    app/Http/Controllers/ReleasingBudgetController.php:45
+    app/Http/Controllers/BillingController.php:35
+    app/Http/Controllers/ExpenseController.php:40
+    app/Http/Controllers/ContainerDepositController.php:44
+    app/Http/Controllers/CustomsEntryController.php (update)
+    app/Http/Requests/StoreCustomsEntryRequest.php (current-state-only validation)
+
+  Recommended correction: Define a single closed-job policy for all writes,
+  including imports and reassignment of child records. Reject new financial
+  obligations and material edits on a closed entry/shipment, or require an
+  explicit authorized reopening with a reason and fresh financial review.
+
+R02 — HIGH: Imports can reduce an invoice below recorded payments.
+
+  Reproduction: Import a PENDING PHP 1,000 invoice through the MNL profile.
+  Record a real-route PHP 1,000 payment. Change the source invoice amount to
+  PHP 500 and commit the changed workbook. The importer updates the same invoice
+  to PHP 500, retains PHP 1,000 in payments and leaves its status PAID.
+
+  Impact: The normal billing edit route correctly rejects this reduction,
+  but the importer bypasses that protection. A zero-clamped balance can hide
+  the resulting PHP 500 credit/overpayment from ordinary outstanding balances.
+
+  Source: app/Services/LegacyWorkbookImportService.php:347, :361 and :374.
+
+  Recommended correction: Route all invoice/payment changes through a shared,
+  transactional validation service. Require an explicit credit/refund or
+  adjustment process for changes to paid invoices. Preview affected financial
+  records before committing a changed workbook.
+
+R03 — HIGH: Account editing can remove the last active administrator.
+
+  Reproduction: With one active administrator in the isolated database, submit
+  the Users & Roles edit form for that account with Active set to false.
+  The update succeeds, leaving zero active administrators. In a separate
+  observation, changing that account's role to Viewer also succeeds and leaves
+  zero active administrators.
+
+  Impact: The dedicated deactivate action blocks self-deactivation, but the
+  ordinary update action does not enforce the same rule. Staff can lose the
+  ability to manage users and configuration through the application.
+  The live database currently has two active administrators; no live account
+  was deactivated or demoted during this audit.
+
+  Source: app/Http/Controllers/UserController.php:36, compared with :48.
+
+  Recommended correction: Apply the same account lifecycle policy to every
+  update/deactivate path. Atomically prevent deletion, deactivation or demotion
+  of the last active administrator; require another administrator before a
+  self-demotion/deactivation, according to the desired company policy.
+
+R04 — MEDIUM: Completed clearance evidence can be permanently deleted.
+
+  Reproduction: Attach a document to a COMPLETED PDEA requirement, then close
+  the entry. Delete the document through the normal authorized document route.
+  Both the document row and stored file disappear, the requirement's document
+  link becomes null and its status remains COMPLETED on the CLOSED entry.
+
+  Impact: A finalized requirement can lose the evidence used to support it.
+  The audit log may retain metadata but does not preserve the deleted file.
+
+  Sources:
+    app/Http/Controllers/DocumentController.php:75
+    database/migrations/2026_08_25_000540_create_customs_entry_requirements_table.php
+
+  Recommended correction: Protect documents referenced by completed/waived
+  requirements or finalized jobs. Use retained versions or an archive/replacement
+  workflow with a recorded reason, plus tested private-file backups.
+
+R05 — MEDIUM: Some ordinary invalid/optional input still produces HTTP 500.
+
+  Case A: Create a consignee, then create another with the identical name.
+  The duplicate reaches the database unique constraint and produces HTTP 500
+  instead of a name validation message.
+  Source: app/Http/Controllers/MasterDataController.php:144 validates code
+  uniqueness but not the unique name constraint used by several master tables.
+
+  Case B: Add a manual budget line while omitting the optional description key.
+  The controller reads an undefined array key and returns HTTP 500. The normal
+  HTML form submits the key when blank, so this is particularly relevant to
+  omitted fields in crafted requests or future clients/integrations.
+  Source: app/Http/Controllers/ReleasingBudgetController.php:103.
+
+  Recommended correction: Align validation with database uniqueness rules,
+  ignore the current record during edits, handle optional keys with a default,
+  and return actionable field errors. Add regression cases for both scenarios.
+
+WORKFLOW AND POLICY IMPROVEMENTS
+
+I01 — MEDIUM: Reconcile workbook rows in addition to exact-file fingerprints.
+
+  Exact byte-for-byte duplicate protection works as implemented. In a new
+  probe, changing only an annotation in an otherwise identical releasing
+  workbook changes its file hash. Committing the changed file produces two
+  budgets for the same single customs entry.
+
+  This is an extension of the previously documented fingerprint limitation,
+  rather than a failure of exact-file matching. Add row/source identities and
+  a preview explaining whether a row updates existing records, creates new
+  funding, or conflicts with approved financial records.
+  Source: app/Services/LegacyWorkbookImportService.php:417.
+
+I02 — MEDIUM: Add budget return, rejection and withdrawal actions.
+
+  Submitting a budget locks its lines. The tested line-deletion request returns
+  HTTP 422, and the registered budget routes contain no reject, return, cancel
+  or withdraw action. Finance can approve, but cannot return an erroneous
+  submitted budget to its preparer through the current workflow.
+
+  Add a controlled return-to-draft/reject action with reasons and audit history.
+  Define how rejected budgets affect entry closure, and prevent casual changes
+  to approved/released budgets.
+  Sources: routes/web.php:75-84 and ReleasingBudgetController.php:148, :195.
+
+I03 — FINANCIAL RULE CONFIRMATION: Clarify storage extensions and estimated days.
+
+  With today fixed at 4 December 2026, original storage deadline 1 December,
+  extended deadline 10 December and no pull-out date, the engine calculates
+  nine chargeable days and a PHP 900 budget at PHP 100/day. It uses the future
+  extended deadline as the calculation's end date. The alert scanner uses the
+  extension as the effective deadline for warnings.
+
+  Confirm whether the extension is a free-storage extension, a planned paid
+  storage period, or another tariff concept. The present behavior should not
+  be treated as a confirmed tariff error without that policy. Make the date
+  basis and estimated-versus-actual quantities explicit and test the agreed
+  rule, including pull-out before/after the extension.
+  Source: app/Services/RateCalculatorService.php:176-184.
+
+PREVIOUSLY OPEN ITEMS STILL REQUIRE FOLLOW-UP
+
+- Confirm source dates for C-21079 and C-22579 before editing their records.
+- Review the 371 standalone expenses and allocate only where source receipts
+  identify the correct budget. Existing review filters are available.
+- Configure production environment, HTTPS and Secure cookies together when the
+  actual production host is available. The current local HTTP environment
+  appropriately still fails those three production-readiness checks.
+- Scheduler heartbeat is fresh, but the registered Windows task uses Interactive
+  logon. Signed-out/unattended operation still needs suitable Windows task rights.
+- Validate backups with an actual restore drill before production reliance.
+
+SUGGESTED IMPLEMENTATION ORDER
+
+1. Seal closed jobs and centralize invoice/payment validation (R01, R02).
+2. Protect the last active administrator and retained evidence (R03, R04).
+3. Replace the reproduced input errors with validation feedback (R05).
+4. Add budget correction actions and row-aware import reconciliation (I01, I02).
+5. Confirm storage tariff policy, finish source-data review and production setup.
+
+No repairs were applied in this audit turn.

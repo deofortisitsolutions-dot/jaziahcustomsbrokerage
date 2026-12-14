@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "baseUrl": "http://127.0.0.1:8087",
+  "captured": [
+    {
+      "filename": "admin-dashboard.png",
+      "route": "/dashboard",
+      "title": "Dashboard · Shipment Management System"
+    },
+    {
+      "filename": "admin-shipments.png",
+      "route": "/shipments",
+      "title": "Shipments · Shipment Management System"
+    },
+    {
+      "filename": "admin-customs-entries.png",
+      "route": "/customs-entries",
+      "title": "Customs Entries · Shipment Management System"
+    },
+    {
+      "filename": "admin-containers.png",
+      "route": "/containers",
+      "title": "Containers · Shipment Management System"
+    },
+    {
+      "filename": "admin-budgets.png",
+      "route": "/budgets",
+      "title": "Releasing Budgets · Shipment Management System"
+    },
+    {
+      "filename": "admin-rates.png",
+      "route": "/rates",
+      "title": "Rate Master · Shipment Management System"
+    },
+    {
+      "filename": "admin-billings.png",
+      "route": "/billings",
+      "title": "Billing & Payments · Shipment Management System"
+    },
+    {
+      "filename": "admin-documents.png",
+      "route": "/documents",
+      "title": "Documents · Shipment Management System"
+    },
+    {
+      "filename": "admin-reports.png",
+      "route": "/reports",
+      "title": "Reports · Shipment Management System"
+    },
+    {
+      "filename": "admin-master-data.png",
+      "route": "/master-data",
+      "title": "Consignees · Shipment Management System"
+    },
+    {
+      "filename": "admin-users.png",
+      "route": "/users",
+      "title": "Users · Shipment Management System"
+    }
+  ]
+}

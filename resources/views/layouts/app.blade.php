@@ -2,92 +2,115 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101c35">
-    <title>@yield('title', 'Admin Console') · {{ config('app.name', 'Shipment Management System') }}</title>
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261111">
-    <script src="{{ asset('js/admin.js') }}?v=20261111" defer></script>
-    @stack('styles')
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Shipment Management') &middot; {{ config('app.name') }}</title>
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/jaziah-theme.css') }}">
 </head>
 <body>
-@php
-    $activeBusiness = \App\Models\Business::find(session('business_id'));
-    $navigation = [
-        'Workspace' => [
-            ['dashboard', 'dashboard', 'Overview', 'dashboard'],
-            ['dashboard.all-businesses', 'dashboard.all-businesses', 'All businesses', 'buildings'],
-            ['businesses', 'businesses', 'Switch business', 'switch'],
-        ],
-        'Business operations' => [
-            ['sales', 'sales*', 'Sales', 'sales'],
-            ['expenses', 'expenses*', 'Expenses', 'receipt'],
-            ['cash', 'cash*', 'Cash management', 'wallet'],
-            ['inventory', 'inventory*', 'Supplies inventory', 'box'],
-        ],
-        'Team & administration' => [
-            ['employees', 'employees', 'Employees', 'people'],
-            ['attendance', 'attendance*', 'Attendance', 'calendar'],
-            ['payroll', 'payroll*', 'Payroll', 'payroll'],
-            ['users', 'users*', 'Users & access', 'shield'],
-        ],
-    ];
-@endphp
-<a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="app">
-    <aside class="sidebar" id="admin-navigation" aria-label="Admin navigation">
-        <div class="brand-row">
-            <a class="brand" href="{{ route('dashboard') }}" aria-label="{{ config('app.name') }} overview">
-                <span class="brand-mark"><x-icon name="brand" /></span>
-                <span>{{ config('app.name') }}<small>BUSINESS WORKSPACE</small></span>
-            </a>
-            <button type="button" class="sidebar-close icon-button" aria-label="Close navigation" data-nav-close><x-icon name="close" /></button>
+    <aside class="sidebar">
+        <div class="brand">
+            <span class="brand-mark" role="img" aria-label="Jaziah logo"></span>
+            <div class="brand-copy">
+                <strong>Jaziah</strong>
+                <span>Customs Brokerage</span>
+            </div>
         </div>
-        <div class="workspace-label"><span class="workspace-dot"></span> Your management workspace</div>
-        <nav aria-label="Main menu">
-            @foreach($navigation as $group => $items)
-                <div class="nav-group">
-                    <div class="section-label">{{ $group }}</div>
-                    @foreach($items as [$route, $pattern, $label, $icon])
-                        <a class="nav-link {{ request()->routeIs($pattern) ? 'active' : '' }}" href="{{ route($route) }}" @if(request()->routeIs($pattern)) aria-current="page" @endif>
-                            <x-icon :name="$icon" /><span>{{ $label }}</span>
-                            @if(request()->routeIs($pattern))<span class="nav-active-dot" aria-hidden="true"></span>@endif
-                        </a>
-                    @endforeach
-                </div>
-            @endforeach
+        <nav class="nav">
+            <div class="nav-title">Overview</div>
+            <a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'active' : '' }}"><span class="icon">&#9672;</span>Dashboard</a>
+
+            @if(auth()->user()->canPermission('shipments.view') || auth()->user()->canPermission('customs.view') || auth()->user()->canPermission('containers.view'))
+                <div class="nav-title">Operations</div>
+            @endif
+            @if(auth()->user()->canPermission('shipments.view'))
+                <a href="{{ route('shipments.index') }}" class="{{ request()->routeIs('shipments.*') ? 'active' : '' }}"><span class="icon">&#9649;</span>Shipments / B-L</a>
+            @endif
+            @if(auth()->user()->canPermission('customs.view'))
+                <a href="{{ route('customs-entries.index') }}" class="{{ request()->routeIs('customs-entries.*') ? 'active' : '' }}"><span class="icon">&#9670;</span>Customs Entries</a>
+            @endif
+            @if(auth()->user()->canPermission('containers.view'))
+                <a href="{{ route('containers.index') }}" class="{{ request()->routeIs('containers.*') ? 'active' : '' }}"><span class="icon">&#9635;</span>Containers</a>
+            @endif
+
+            @if(auth()->user()->canPermission('budgets.view') || auth()->user()->canPermission('expenses.view') || auth()->user()->canPermission('billings.view'))
+                <div class="nav-title">Finance &amp; Releasing</div>
+            @endif
+            @if(auth()->user()->canPermission('budgets.view'))
+                <a href="{{ route('budgets.index') }}" class="{{ request()->routeIs('budgets.*') ? 'active' : '' }}"><span class="icon">&#8369;</span>Releasing Budgets</a>
+            @endif
+            @if(auth()->user()->canPermission('batches.view'))
+                <a href="{{ route('releasing-batches.index') }}" class="{{ request()->routeIs('releasing-batches.*') ? 'active' : '' }}"><span class="icon">&#9637;</span>Releasing Batches</a>
+            @endif
+            @if(auth()->user()->canPermission('rates.view'))
+                <a href="{{ route('rates.index') }}" class="{{ request()->routeIs('rates.*') ? 'active' : '' }}"><span class="icon">&#8787;</span>Rate Master</a>
+            @endif
+            @if(auth()->user()->canPermission('expenses.view'))
+                <a href="{{ route('expenses.index') }}" class="{{ request()->routeIs('expenses.*') ? 'active' : '' }}"><span class="icon">&#8599;</span>Actual Expenses</a>
+            @endif
+            @if(auth()->user()->canPermission('liquidations.view'))
+                <a href="{{ route('liquidations.index') }}" class="{{ request()->routeIs('liquidations.*') ? 'active' : '' }}"><span class="icon">&#10003;</span>Liquidations</a>
+            @endif
+            @if(auth()->user()->canPermission('deposits.view'))
+                <a href="{{ route('container-deposits.index') }}" class="{{ request()->routeIs('container-deposits.*') ? 'active' : '' }}"><span class="icon">&#8634;</span>Container Deposits</a>
+            @endif
+            @if(auth()->user()->canPermission('billings.view'))
+                <a href="{{ route('billings.index') }}" class="{{ request()->routeIs('billings.*') ? 'active' : '' }}"><span class="icon">&#9639;</span>Billing &amp; Payments</a>
+            @endif
+
+            @if(auth()->user()->role === 'it' && auth()->user()->canPermission('hr.view'))
+                <div class="nav-title">Human Resources</div>
+                <a href="{{ route('hr.employees.index') }}" class="{{ request()->routeIs('hr.employees.*') ? 'active' : '' }}"><span class="icon">&#9817;</span>Employees</a>
+                <a href="{{ route('hr.attendance.index') }}" class="{{ request()->routeIs('hr.attendance.*') ? 'active' : '' }}"><span class="icon">&#9719;</span>Attendance</a>
+                <a href="{{ route('hr.deductions.index') }}" class="{{ request()->routeIs('hr.deductions.*') ? 'active' : '' }}"><span class="icon">&#8722;</span>Deductions</a>
+                <a href="{{ route('hr.payroll.index') }}" class="{{ request()->routeIs('hr.payroll.*') ? 'active' : '' }}"><span class="icon">&#8369;</span>Payroll &amp; Payslips</a>
+            @endif
+
+            <div class="nav-title">Documents &amp; Reporting</div>
+            @if(auth()->user()->canPermission('documents.view'))
+                <a href="{{ route('documents.index') }}" class="{{ request()->routeIs('documents.*') ? 'active' : '' }}"><span class="icon">&#9649;</span>CI / PL / Documents</a>
+            @endif
+            @if(auth()->user()->canPermission('reports.view'))
+                <a href="{{ route('reports.index') }}" class="{{ request()->routeIs('reports.*') ? 'active' : '' }}"><span class="icon">&#9711;</span>Reports / Export</a>
+            @endif
+            @if(auth()->user()->canPermission('imports.*'))
+                <a href="{{ route('imports.index') }}" class="{{ request()->routeIs('imports.*') ? 'active' : '' }}"><span class="icon">&#8681;</span>Legacy Excel Import</a>
+            @endif
+
+            @if(auth()->user()->role === 'admin')
+                <div class="nav-title">Administration</div>
+                <a href="{{ route('master.home') }}" class="{{ request()->routeIs('master.*') ? 'active' : '' }}"><span class="icon">&#8984;</span>Master Data</a>
+                <a href="{{ route('users.index') }}" class="{{ request()->routeIs('users.*') ? 'active' : '' }}"><span class="icon">&#9817;</span>Users &amp; Roles</a>
+                <a href="{{ route('inquiries.index') }}" class="{{ request()->routeIs('inquiries.*') ? 'active' : '' }}"><span class="icon">&#9993;</span>Website Inquiries</a>
+                <a href="{{ route('audit.index') }}" class="{{ request()->routeIs('audit.*') ? 'active' : '' }}"><span class="icon">&#9655;</span>Audit Trail</a>
+            @endif
         </nav>
-        <div class="account">
-            <div class="account-details">
-                <span class="avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</span>
-                <div class="account-copy"><strong>{{ auth()->user()->name }}</strong><small>{{ ucfirst(auth()->user()->role) }} account</small></div>
-            </div>
-            <form method="post" action="{{ route('logout') }}">@csrf<button class="logout" type="submit"><x-icon name="logout" /> Sign out</button></form>
-        </div>
     </aside>
-    <button type="button" class="sidebar-backdrop" aria-label="Close navigation" data-nav-close hidden></button>
-    <div class="content" id="admin-content">
+    <main class="main">
         <header class="topbar">
-            <div class="topbar-heading">
-                <button type="button" class="menu-toggle icon-button" aria-label="Open navigation" aria-controls="admin-navigation" aria-expanded="false" data-nav-toggle><x-icon name="menu" /></button>
-                <div class="console-label">Admin console<span>Clarity for every business day.</span></div>
-            </div>
-            <div class="topbar-tools">
-                <span class="topbar-date"><x-icon name="calendar" />{{ now()->format('D, M j, Y') }}</span>
-                <a class="active-business" href="{{ route('businesses') }}">
-                    <span class="business-symbol"><x-icon name="store" /></span>
-                    <span class="business-context"><small>ACTIVE BUSINESS</small><strong>{{ $activeBusiness?->name ?? 'Choose a business' }}</strong></span>
-                    <x-icon name="chevron" />
-                </a>
+            <button class="btn btn-secondary mobile-toggle" data-sidebar-toggle aria-label="Toggle navigation">&#9776;</button>
+            <div class="topbar-title"><strong>@yield('page-label', 'Shipment Management System')</strong></div>
+            <div class="profile">
+                <div class="avatar">{{ strtoupper(substr(auth()->user()->name, 0, 1)) }}</div>
+                <div>
+                    <strong>{{ auth()->user()->name }}</strong>
+                    <div class="small muted">{{ auth()->user()->role === 'it' ? 'IT' : ucwords(str_replace('_', ' ', auth()->user()->role)) }}</div>
+                </div>
+                <form method="post" action="{{ route('logout') }}">
+                    @csrf
+                    <button class="btn btn-sm btn-secondary">Logout</button>
+                </form>
             </div>
         </header>
-        <main class="main" id="main-content" tabindex="-1">
-            @if(session('success'))<div class="notice" role="status"><x-icon name="check" /><span>{{ session('success') }}</span></div>@endif
-            @if($errors->any())<div class="notice error" role="alert"><x-icon name="info" /><span>{{ $errors->first() }}</span></div>@endif
+        <div class="content">
+            @include('partials.flash')
             @yield('content')
-            <footer class="page-footer"><span>{{ config('app.name') }} <span class="footer-separator">/</span> Business management, made clearer.</span><span>Asia/Manila</span></footer>
-        </main>
-    </div>
+        </div>
+    </main>
 </div>
+<script src="{{ asset('js/app.js') }}"></script>
 @stack('scripts')
 </body>
 </html>

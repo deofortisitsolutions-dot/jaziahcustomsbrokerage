@@ -1,24 +1,74 @@
 <?php
+
 namespace App\Http\Controllers;
-use App\Models\{Employee,Attendance,Sale,Expense,CashEntry,PayrollRun};
+
+use App\Models\BudgetRequest;
+use App\Models\CustomsEntry;
+use App\Models\SystemAlert;
+use App\Services\DashboardService;
+use App\Services\OperationalOptionService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use App\Models\AuditLog;
-class DashboardController extends Controller {
- public function index(){ $today=now()->toDateString(); return view('dashboard',['employees'=>Employee::where('active',true)->count(),'attendance'=>Attendance::whereDate('work_date',$today)->count(),'sales'=>Sale::where('status','posted')->whereDate('sale_date',$today)->sum('amount'),'expenses'=>Expense::where('status','approved')->whereDate('expense_date',$today)->sum('amount'),'cash'=>CashEntry::whereIn('type',['beginning_balance','deposit','cash_in'])->sum('amount')-CashEntry::where('type','cash_out')->sum('amount')-Expense::where('status','approved')->sum('amount'),'recentSales'=>Sale::latest()->take(8)->get(),'recentExpenses'=>Expense::latest()->take(8)->get()]); }
- public function employees(){return view('employees',['employees'=>Employee::latest()->paginate(15)]);}
- public function storeEmployee(Request $r){$data=$r->validate(['employee_no'=>'required|string|max:50|unique:employees','name'=>'required|string|max:255','position'=>'nullable|string|max:255','daily_rate'=>'required|numeric|min:0','hourly_rate'=>'nullable|numeric|min:0','rest_day'=>'required|string','active'=>'nullable|boolean']);Employee::create($data+['active'=>$r->boolean('active',true)]);return back()->with('success','Employee added.');}
- public function attendance(){return view('attendance',['employees'=>Employee::where('active',true)->orderBy('name')->get(),'rows'=>Attendance::with('employee')->latest('work_date')->paginate(20)]);}
- public function storeAttendance(Request $r){$d=$r->validate(['employee_id'=>'required|exists:employees,id','work_date'=>'required|date','time_in'=>'nullable|date_format:H:i','time_out'=>'nullable|date_format:H:i','status'=>'required|in:present,absent,rest_day,leave','late_minutes'=>'nullable|integer|min:0','undertime_minutes'=>'nullable|integer|min:0','notes'=>'nullable|string']);$d['late_minutes']=$d['late_minutes']??0;$d['undertime_minutes']=$d['undertime_minutes']??0;Attendance::updateOrCreate(['employee_id'=>$d['employee_id'],'work_date'=>$d['work_date']],$d);$count=Attendance::where('employee_id',$d['employee_id'])->where('status','absent')->whereBetween('work_date',[now()->startOfWeek()->toDateString(),now()->endOfWeek()->toDateString()])->count();return back()->with('success',$count>=3?'Attendance saved. WARNING: employee has 3 or more absences this week.':'Attendance saved.');}
- public function sales(){return view('sales',['sales'=>Sale::latest()->paginate(20)]);}
- public function storeSale(Request $r){$d=$r->validate(['reference_no'=>'required|string|unique:sales','sale_date'=>'required|date','description'=>'required|string','amount'=>'required|numeric|min:0.01']);Sale::create($d);return back()->with('success','Sale posted.');}
- public function voidSale(Request $r, Sale $sale){$d=$r->validate(['void_reason'=>'required|string|min:5']);if($sale->status==='void')return back()->withErrors(['sale'=>'Sale is already void.']);DB::transaction(function()use($sale,$d){$sale->update(['status'=>'void','void_reason'=>$d['void_reason'],'voided_by'=>auth()->user()->name??'System/authorized operator']);AuditLog::create(['action'=>'sale_voided','model_type'=>Sale::class,'model_id'=>$sale->id,'reason'=>$d['void_reason'],'metadata'=>['reference_no'=>$sale->reference_no,'amount'=>$sale->amount]]);});return back()->with('success','Sale voided and audit entry recorded.');}
- public function expenses(){return view('expenses',['expenses'=>Expense::latest()->paginate(20)]);}
- public function storeExpense(Request $r){$d=$r->validate(['voucher_no'=>'required|string|unique:expenses','expense_date'=>'required|date','payee'=>'required|string','category'=>'required|string','description'=>'required|string','amount'=>'required|numeric|min:0.01']);Expense::create($d);return back()->with('success','Petty cash voucher recorded as pending approval.');}
- public function approveExpense(Expense $expense){$expense->update(['status'=>'approved','approved_by'=>auth()->user()->name??'Authorized operator']);AuditLog::create(['action'=>'expense_approved','model_type'=>Expense::class,'model_id'=>$expense->id]);return back()->with('success','Expense approved.');}
- public function cash(){return view('cash',['entries'=>CashEntry::latest()->paginate(20)]);}
- public function storeCash(Request $r){$d=$r->validate(['entry_date'=>'required|date','type'=>'required|in:beginning_balance,deposit,cash_in,cash_out','reference_no'=>'nullable|string','description'=>'required|string','amount'=>'required|numeric|min:0.01']);CashEntry::create($d);return back()->with('success','Cash entry recorded.');}
- public function payroll(){return view('payroll',['employees'=>Employee::where('active',true)->orderBy('name')->get(),'runs'=>PayrollRun::with('employee')->latest()->paginate(20)]);}
- public function storePayroll(Request $r,\App\Services\PayrollCalculator $calculator){$d=$r->validate(['employee_id'=>'required|exists:employees,id','period_start'=>'required|date','period_end'=>'required|date|after_or_equal:period_start','sss'=>'nullable|numeric|min:0','philhealth'=>'nullable|numeric|min:0','pagibig'=>'nullable|numeric|min:0','other_deductions'=>'nullable|numeric|min:0']);$e=Employee::findOrFail($d['employee_id']);$calc=$calculator->calculate($e,$d['period_start'],$d['period_end'],$d);PayrollRun::create($d+$calc+['status'=>'draft']);return back()->with('success','Payroll draft calculated. Verify statutory contributions and legal compliance before approval.');}
- public function allBusinesses(){ abort_unless(auth()->user()->businesses()->count()>1 || auth()->user()->role==='admin',403); $businesses=\App\Models\Business::where('active',true)->get()->map(function($b){return ['business'=>$b,'employees'=>Employee::withoutGlobalScopes()->where('business_id',$b->id)->where('active',true)->count(),'sales'=>Sale::withoutGlobalScopes()->where('business_id',$b->id)->where('status','posted')->sum('amount'),'expenses'=>Expense::withoutGlobalScopes()->where('business_id',$b->id)->where('status','approved')->sum('amount'),'stock_items'=>\App\Models\Supply::withoutGlobalScopes()->where('business_id',$b->id)->where('active',true)->count()];}); return view('dashboard.all-businesses',compact('businesses')); }
+
+class DashboardController extends Controller
+{
+    public function index(Request $request, DashboardService $service)
+    {
+        $range = in_array((int) $request->range, [6, 12], true) ? (int) $request->range : 6;
+        $metrics = $service->metrics();
+        $statusBreakdown = $service->statusBreakdown();
+        $selectivityBreakdown = $service->selectivityBreakdown();
+        $portBreakdown = $service->portBreakdown();
+        $shipmentTrend = $service->shipmentTrend($range);
+        $alertSummary = $service->alertSummary();
+        $statusColors = [
+            'RELEASED' => '#15803d',
+            'ON PROCESS' => '#c6a45a',
+            'PENDING' => '#facc15',
+            'HOLD' => '#f97316',
+            'CLOSED' => '#6c6b66',
+        ] + app(OperationalOptionService::class)
+            ->statuses('CUSTOMS ENTRY')->pluck('color', 'code')->all();
+        $statusTotal = max(1, (int) $statusBreakdown->sum('total'));
+        $statusCursor = 0;
+        $statusSegments = [];
+        foreach ($statusBreakdown as $statusItem) {
+            $statusEnd = $statusCursor + ($statusItem->total / $statusTotal * 100);
+            $statusColor = $statusColors[$statusItem->status] ?? '#3973a5';
+            $statusSegments[] = $statusColor.' '.$statusCursor.'% '.$statusEnd.'%';
+            $statusCursor = $statusEnd;
+        }
+        $donutBackground = $statusSegments
+            ? 'conic-gradient('.implode(',', $statusSegments).')'
+            : '#e8e8e4';
+        $alerts = SystemAlert::with('entry.shipment')
+            ->whereNull('resolved_at')
+            ->orderByRaw("CASE severity WHEN 'danger' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END")
+            ->orderBy('due_date')
+            ->limit(8)
+            ->get();
+        $recentEntries = CustomsEntry::with(['shipment.consignee', 'port'])
+            ->latest()
+            ->limit(8)
+            ->get();
+        $pendingBudgets = BudgetRequest::with('entry.shipment.consignee')
+            ->whereIn('status', ['DRAFT', 'FOR APPROVAL', 'APPROVED'])
+            ->latest()
+            ->limit(8)
+            ->get();
+
+        return view('dashboard.index', compact(
+            'metrics',
+            'statusBreakdown',
+            'selectivityBreakdown',
+            'portBreakdown',
+            'shipmentTrend',
+            'alertSummary',
+            'statusColors',
+            'donutBackground',
+            'alerts',
+            'recentEntries',
+            'pendingBudgets',
+            'range'
+        ));
+    }
 }

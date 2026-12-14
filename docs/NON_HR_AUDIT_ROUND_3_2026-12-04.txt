@@ -1,0 +1,165 @@
+JAZIAH CUSTOMS BROKERAGE — NON-HR AUDIT, ROUND 3
+4 December 2026, Asia/Manila
+
+RESULT
+
+The current version includes additional fixes since the preceding re-audit.
+The previous account, evidence, input-validation, invoice-import and direct
+closed-job cases now have passing regression coverage. The latest review still
+reproduces four issues described below. This report is the current audit
+snapshot; earlier reports preserve findings from their respective versions.
+
+VERIFICATION
+
+- Full non-HR suite: 77 tests, 524 assertions, passed.
+- Normal complete operating workflow: 1 additional test, 55 assertions, passed.
+- New targeted diagnostics: 4 tests, 22 assertions reproduced the four remaining
+  issues. These tests assert observed faulty behavior; passing diagnostics
+  confirm reproduction and do not indicate repairs.
+- Production readiness: dedicated database user/password, administrator password,
+  debug-disabled setting, configuration cache and scheduler heartbeat pass.
+  Local environment, HTTP URL, non-Secure cookies and the two inconsistent
+  source-date records remain production-readiness failures.
+- Read-only live checks: zero physical containers currently linked to both an
+  open and closed entry; two active administrators; 371 unallocated expenses;
+  two contradictory-date records; fresh scheduler heartbeat.
+
+Diagnostics:
+  storage/framework/audit/RoundThreeNonHrAuditTest.php
+  storage/framework/audit/round-three-results.jsonl
+
+All new business scenarios ran in an isolated in-memory SQLite database with
+temporary private storage. The corrected-import expense-date fixture was
+normalized to MySQL DATE representation so SQLite's loose date storage did not
+introduce a separate false-positive duplication result.
+
+No application fixes, live-record edits, credential changes or scheduler changes
+were made during this audit. HR, attendance and payroll remained excluded.
+Browser appearance/mobile interactions, production MySQL concurrency, external
+services, backup restoration and dependency vulnerabilities were not tested.
+
+T01 — HIGH: Financial detail pages bypass module view restrictions.
+
+  Reproduction:
+  1. Sign in as Operations, whose permissions exclude budgets.view,
+     expenses.view and billings.view.
+  2. The three corresponding module index routes correctly return HTTP 403.
+  3. Open a permitted Customs Entry detail page. It returns HTTP 200 and displays
+     the budget number, PHP 123,456.78 budget total, expense description and
+     PHP 87,654.32 expense amount from the test fixtures.
+  4. Open the permitted Shipment detail page. It returns HTTP 200 and displays
+     the invoice number and PHP 234,567.89 invoice amount.
+
+  Impact: Direct module/report authorization is enforced, but the same detailed
+  financial information remains visible through another authorized page.
+
+  Sources:
+    resources/views/customs_entries/show.blade.php:150 and :167
+    resources/views/shipments/show.blade.php:94
+    app/Http/Controllers/CustomsEntryController.php (show eager-loads financial data)
+    config/permissions.php (Operations permissions)
+
+  Recommendation: Enforce the same financial view permissions on embedded
+  sections, links and controller data loading. Audit other composite pages and
+  decide explicitly which dashboard aggregates each role may see. Add tests
+  checking response content, as well as allowed/denied route status codes.
+
+T02 — HIGH: Explicit zero values in corrected imports retain previous charges.
+
+  Reproduction:
+  1. Import a draft releasing row with Arrastre PHP 100 and X-Ray PHP 200;
+     associated actual expenses are PHP 80 and PHP 150.
+  2. Correct the workbook to set the X-Ray budget and actual expense to zero.
+  3. Commit the changed workbook. It reconciles the same budget and reports zero
+     skipped rows, but the budget remains PHP 300 instead of the source's
+     PHP 100. Its actual expenses remain PHP 230 instead of PHP 80.
+
+  Cause: The importer filters zero-valued lines out, then updates only positive
+  values. Existing source-owned records for the zeroed charges are left intact.
+
+  Impact: A corrected workbook can appear successfully committed while draft
+  financial amounts still include charges that the source explicitly removed.
+
+  Source: app/Services/LegacyWorkbookImportService.php:450-510, particularly
+    the positive-value filters at :457 and :461 and update loops at :490/:501.
+
+  Recommendation: Distinguish omitted data from an explicit zero, and reconcile
+  zeroed source-owned budget lines and expenses accordingly. Protect manually
+  entered items and finalized records; preview reductions/removals before commit.
+
+T03 — MEDIUM: Container registry edits change closed-job history indirectly.
+
+  Reproduction: Link container ORGU1234567, size 20, to a CLOSED customs entry
+  and CLOSED shipment. As Operations, update that container through the normal
+  Containers edit route to NEWU7654321, size 40. The request succeeds, and the
+  closed entry now displays the changed identity and size.
+
+  Impact: The entry's direct edit guard is effective, but editing a linked
+  mutable physical-container record changes the job's historical details.
+  Historical budget rate snapshots remain unchanged, creating the possibility
+  that displayed container size no longer agrees with the costing basis.
+
+  Source: app/Http/Controllers/ContainerController.php:40.
+
+  Recommendation: Protect identity/size changes for containers referenced by
+  finalized jobs, or preserve per-job container identity/size snapshots and use
+  an explicit correction process with a recorded reason. Keep routine movement
+  status updates distinct from historical identity corrections.
+
+T04 — MEDIUM: A shared container can block a deposit for an open job.
+
+  Reproduction: Link the same physical container to one CLOSED entry and another
+  FILED / ON PROCESS entry. As Finance, create a REQUIRED deposit for the open
+  entry and that container. Validation rejects container_id with "Closed jobs
+  cannot be changed," and no deposit is created.
+
+  Cause: The deposit guard checks every historical entry attached to the physical
+  container, even when a specific valid open entry is selected. That overreaches
+  the intended protection of the selected closed job.
+
+  Impact: Split-entry cases or reuse of a physical container can prevent valid
+  deposit processing for a separate open job. No current live container matched
+  this open/closed combination in the read-only check; the scenario is reproduced
+  in isolated fixtures.
+
+  Sources:
+    app/Http/Controllers/ContainerDepositController.php:170-177
+    app/Services/ClosedJobGuard.php:30
+
+  Recommendation: When the deposit is entry-specific, validate the selected entry
+  and its container link. Define an explicit policy for container-only deposits
+  without treating unrelated closed history as a change to that historical job.
+
+PREVIOUS FINDINGS VERIFIED BY CURRENT REGRESSION TESTS
+
+- Direct changes and new financial obligations on closed jobs are rejected.
+  T03 identifies the remaining indirect container-identity gap.
+- The last active administrator cannot be demoted/deactivated through editing.
+- Completed/waived requirement evidence cannot be deleted by the ordinary route.
+- Duplicate consignee names return validation errors.
+- Manual budget lines accept an omitted optional description.
+- Finance can return or reject submitted budgets with a recorded reason.
+- Imports cannot reduce invoice totals below received payments.
+- Changed releasing rows reconcile an existing draft budget rather than creating
+  another one; reviewed/funded budgets are protected. T02 identifies the remaining
+  zero-value reconciliation gap.
+- Storage quantities now use the effective extended deadline and do not include
+  future chargeable days in the tested extension cases. Business tariff approval
+  remains an operational responsibility.
+
+FOLLOW-UP THAT STILL NEEDS BUSINESS OR DEPLOYMENT INPUT
+
+- C-21079: confirm the release/pull-out date contradiction from source documents.
+- C-22579: confirm the original/extended storage deadline contradiction.
+- Finance: review 371 standalone expenses before assigning any budget links.
+- Production host: configure environment, HTTPS and Secure cookies together.
+- Windows scheduler: it is healthy during signed-in operation; signed-out runs
+  need an appropriate administrator-configured task identity/rights.
+- Verify recoverability through a real database/private-file backup restore.
+
+RECOMMENDED NEXT WORK
+
+First address T01 and T02, then correct the two container-related policies
+together (T03/T04) so historical protection does not block valid current work.
+After changes, rerun the existing 77-test suite and add regression tests that
+assert the desired behavior for these four newly reproduced cases.

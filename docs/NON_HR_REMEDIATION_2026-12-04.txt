@@ -1,0 +1,132 @@
+JAZIAH CUSTOMS BROKERAGE — NON-HR AUDIT REMEDIATION
+4 December 2026, Asia/Manila
+Based on NON_HR_AUDIT_AND_USER_GUIDE_2026-12-04.txt
+
+APPLICATION FINDINGS
+
+F01 FIXED: Expense creation, updates, budget reassignment/detachment and deletion
+  reject LIQUIDATED/CLOSED budgets or liquidations. Writes use transactions and
+  locked budget checks. Approved liquidations can return to FOR REVIEW before
+  correcting expenses. Closed liquidations remain immutable. Expense lists
+  show finalized rows as Locked instead of presenting edit/delete controls.
+
+F02 FIXED: Every report type and CSV/XLSX export also requires the corresponding
+  module's view permission. The report selector shows only permitted types.
+  Operations cannot use reports to access Expenses, Budgets, Deposits or Billing.
+  Viewer export restrictions remain enforced separately.
+
+F03 FIXED: Per-container charges are calculated for each container-size group,
+  including an applicable generic fallback when available. Missing rates for
+  any group reject and roll back the whole budget. Fixed charges run once.
+  Existing historical budget snapshots are preserved and are not silently
+  recalculated. Review any historical undercosting before issuing new funding.
+
+F04 FIXED: Import previews safely display nested budget/expense/correction
+  arrays as escaped JSON text. Releasing-profile analysis now renders normally.
+
+F05 FIXED: Approved budgets with no lacking amount are available for liquidation
+  without a fictitious disbursement. Reimbursement and cash return include
+  genuine cash on hand and previously paid amounts, alongside new releases.
+  Record the corresponding full actual costs, including prepaid costs, against
+  the budget. The page explains this funding basis. Recorded disbursement
+  totals continue to represent actual transfer records only.
+
+F06 FIXED: CBM, RT and PACKAGE rates require a positive entry quantity in the
+  matching unit. The engine rejects incompatible or missing quantities.
+
+F07 FIXED: Unpaid shipment-level invoices block customs-entry closure. Shipment
+  closure also checks all invoices belonging to the shipment. Paid/cancelled
+  invoices allow the normal closure sequence.
+
+F08 FIXED: A database-enforced SHA-256 fingerprint prevents committing an
+  identical workbook again under the same profile, including a renamed upload
+  or a new import record. The import is locked during commit; the fingerprint
+  and resulting records commit together. Five existing readable committed
+  uploads were indexed by the migration. Old records/files were preserved.
+  An already committed import record is also rejected by the service itself.
+  Changed files still require review: a different checksum is not proof that
+  every business row is new. Corrected imports do not automatically reverse
+  previously approved financial records. Review any partial-import result.
+
+F09 FIXED: Batch status is restricted to the same centrally defined options
+  used by the form: OPEN, FOR APPROVAL, APPROVED, FOR LIQUIDATION, CLOSED.
+
+DATA AND ENVIRONMENT ITEMS
+
+D01 NEEDS CONFIRMED SOURCE DATES:
+  C-21079: release 2026-07-09, pull-out 2026-07-02.
+  C-22579: storage deadline 2026-07-04, extended deadline 2026-06-09.
+  The original report identifies contradictions but supplies no corrected
+  dates. These records were preserved. Existing validation rejects new
+  contradictory dates; the readiness checker continues to flag these two.
+
+D02 REVIEW TOOLS ADDED; BUSINESS ALLOCATION STILL REQUIRED:
+  The 371 expenses with no budget link were not automatically assigned.
+  Some can be valid standalone costs and the source does not identify an
+  authoritative allocation. Actual Expenses now displays an unallocated count
+  and a review filter. Liquidation pages display the number of standalone
+  expenses for the same entry and link directly to their review list.
+  Finance can link eligible expenses to the correct nonfinalized budget after
+  checking source receipts. Finalized budget protections remain enforced.
+
+D03 FIXED FOR SIGNED-IN LOCAL OPERATION:
+  Registered hidden Windows task: Jaziah Customs Brokerage Scheduler.
+  Runs scripts/run-scheduler.ps1 every minute, without opening a visible window.
+  Battery operation is enabled. Verified task result 0 and a fresh scheduler
+  heartbeat. The deadline scanner was run once and updated 15 active alerts.
+  The normal deadline scan remains scheduled hourly by routes/console.php.
+  The task uses Windows Interactive logon and runs while its user is signed in.
+  Windows denied changing it to signed-out S4U execution; that mode requires
+  an administrator to configure the appropriate task credentials/rights.
+  Its log is storage/logs/scheduler.log, with size-based rotation.
+
+D04 LOCAL SECURITY FIXED; PRODUCTION HOST SETUP STILL REQUIRED:
+  Replaced the root application connection with a randomly generated dedicated
+  local MySQL account granted privileges only on shipment_management.
+  Generated a strong database password and verified that account's connection.
+  Stored the database credentials only in the local .env/config cache.
+  Disabled APP_DEBUG and cached the application configuration.
+  Rotated the known weak administrator password. The new login is supplied in
+  the chat handoff; it is not stored in this document.
+  Removed the plaintext initial admin password from .env. New administrator
+  creation during a fresh installation still requires setting it explicitly.
+  Improved the deployment check to detect previously shared weak passwords
+  across active administrators, including accounts with a changed email.
+  The current installation remains a local HTTP development site. Production
+  environment, HTTPS URL and Secure session cookies must be configured together
+  when the actual TLS host is available. Enabling Secure cookies on the current
+  HTTP URL would prevent normal session cookies from being sent.
+  Configuration changes to .env now require php artisan config:cache again
+  (or php artisan config:clear during development).
+
+VERIFICATION
+
+  Full non-HR suite: 67 tests, 449 assertions, all passed.
+  This includes 14 new regression tests covering the audit findings and the
+  revised weak-password readiness check.
+  Complete operating workflow: 1 additional test, 55 assertions, passed.
+  End-to-end example: PHP 1,000 budget/disbursement; PHP 800 linked expense;
+  PHP 200 cash return; refunded deposit; fully paid PHP 1,200 client invoice;
+  budget, customs entry and parent shipment all CLOSED.
+  Migration 2026_12_04_000000_create_legacy_import_commits_table applied.
+  Production readiness now passes database-user/password, admin-password,
+  debug, cached configuration and scheduler checks. Remaining failures are
+  local-vs-production configuration and the two unresolved source dates.
+  No changes were made to Human Resources, payroll or attendance workflows.
+
+OPERATING GUIDE UPDATES
+
+  The original audit is historical evidence. Use these changes alongside its
+  normal process flow:
+  - Mixed-size automatic costing now includes all applicable sizes; continue
+    reviewing quantities/rates before submission.
+  - Prefunded budgets can follow normal review/approval/settlement/closure
+    without creating an artificial cash release.
+  - Resolve or review unallocated expenses before approving reconciliation.
+  - Return LIQUIDATED to FOR REVIEW before permitted expense corrections.
+    Closed expenses cannot be changed through ordinary expense routes.
+  - Releasing-import analysis previews work. Reuploading an identical workbook
+    under the same profile is blocked with a reference to the prior import.
+  - Report menus/exports follow the underlying module permissions.
+  - Confirm both entry-specific and shipment-level invoices before closing.
+  - The local scheduler runs automatically while its Windows user is signed in.

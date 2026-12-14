@@ -1,0 +1,1 @@
+document.addEventListener('DOMContentLoaded',()=>{const b=document.querySelector('[data-sidebar-toggle]'),s=document.querySelector('.sidebar');if(b)b.addEventListener('click',()=>s.classList.toggle('open'));document.querySelectorAll('[data-confirm]').forEach(el=>el.addEventListener('click',e=>{if(!confirm(el.dataset.confirm||'Are you sure?'))e.preventDefault()}));});

@@ -1,5 +1,41 @@
 <?php
+
 namespace App\Models;
+
+use App\Support\Traits\Auditable;
 use Illuminate\Database\Eloquent\Model;
-use App\Models\Concerns\BelongsToBusiness;
-class PayrollRun extends Model { use BelongsToBusiness; protected $fillable=['employee_id','period_start','period_end','days_worked','basic_pay','late_deduction','undertime_deduction','absence_deduction','sss','philhealth','pagibig','other_deductions','gross_pay','total_deductions','net_pay','status','business_id']; protected $casts=['period_start'=>'date','period_end'=>'date']; public function employee(){return $this->belongsTo(Employee::class);} }
+
+class PayrollRun extends Model
+{
+    use Auditable;
+
+    public const STATUSES = ['DRAFT', 'APPROVED', 'PAID'];
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'period_start' => 'date',
+            'period_end' => 'date',
+            'pay_date' => 'date',
+            'approved_at' => 'datetime',
+            'paid_at' => 'datetime',
+        ];
+    }
+
+    public function items()
+    {
+        return $this->hasMany(PayrollItem::class);
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+}

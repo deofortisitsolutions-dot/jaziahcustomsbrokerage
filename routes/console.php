@@ -1,3 +1,10 @@
 <?php
-use Illuminate\Support\Facades\Artisan;
-Artisan::command('shiftledger:about', function () { $this->info('ShiftLedger: attendance, payroll, sales and cash management.'); })->purpose('Show application information');
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('shipments:scan-deadlines')->hourly();
+Schedule::command('imports:expire-stale')->hourly();
+Schedule::call(fn () => Cache::forever('scheduler:last_heartbeat', now()->toIso8601String()))
+    ->name('scheduler-heartbeat')
+    ->everyMinute();
