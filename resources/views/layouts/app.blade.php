@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101c35">
-    <title>@yield('title', 'Admin Console') · {{ config('app.name', 'ShiftLedger') }}</title>
+    <title>@yield('title', 'Admin Console') · {{ config('app.name', 'Jaziah_customs_brokerage') }}</title>
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v=20261111">
     <script src="{{ asset('js/admin.js') }}?v=20261111" defer></script>
     @stack('styles')
@@ -36,9 +36,9 @@
 <div class="app">
     <aside class="sidebar" id="admin-navigation" aria-label="Admin navigation">
         <div class="brand-row">
-            <a class="brand" href="{{ route('dashboard') }}" aria-label="ShiftLedger overview">
+            <a class="brand" href="{{ route('dashboard') }}" aria-label="{{ config('app.name') }} overview">
                 <span class="brand-mark"><x-icon name="brand" /></span>
-                <span>ShiftLedger<small>BUSINESS WORKSPACE</small></span>
+                <span>{{ config('app.name') }}<small>BUSINESS WORKSPACE</small></span>
             </a>
             <button type="button" class="sidebar-close icon-button" aria-label="Close navigation" data-nav-close><x-icon name="close" /></button>
         </div>
@@ -84,7 +84,7 @@
             @if(session('success'))<div class="notice" role="status"><x-icon name="check" /><span>{{ session('success') }}</span></div>@endif
             @if($errors->any())<div class="notice error" role="alert"><x-icon name="info" /><span>{{ $errors->first() }}</span></div>@endif
             @yield('content')
-            <footer class="page-footer"><span>ShiftLedger <span class="footer-separator">/</span> Business management, made clearer.</span><span>Asia/Manila</span></footer>
+            <footer class="page-footer"><span>{{ config('app.name') }} <span class="footer-separator">/</span> Business management, made clearer.</span><span>Asia/Manila</span></footer>
         </main>
     </div>
 </div>
